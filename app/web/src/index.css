@@ -1,0 +1,195 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --font-sans: 'Adwaita Sans', 'Inter', 'Noto Sans', system-ui, sans-serif;
+  --font-display: 'iA Writer Duo S', 'iA Writer Duospace', 'Adwaita Sans', system-ui, sans-serif;
+  --font-mono: 'JetBrainsMono Nerd Font', 'JetBrains Mono', 'CaskaydiaMono Nerd Font', 'Cascadia Code', ui-monospace,
+    monospace;
+
+  --c-paper: 243 244 247;
+  --c-panel: 255 255 255;
+  --c-sunken: 234 236 241;
+  --c-ink: 26 29 36;
+  --c-ink-2: 77 84 99;
+  --c-ink-3: 125 132 146;
+  --c-rule: 219 223 230;
+  --c-accent: 37 84 199;
+  --c-accent-ink: 255 255 255;
+  --c-accent-soft: 228 234 250;
+  --c-note: 168 112 14;
+  --c-note-soft: 252 244 222;
+  --c-danger: 186 52 52;
+  --c-ok: 30 122 80;
+
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --c-paper: 18 20 24;
+    --c-panel: 24 27 32;
+    --c-sunken: 32 36 43;
+    --c-ink: 226 229 235;
+    --c-ink-2: 164 171 183;
+    --c-ink-3: 114 121 134;
+    --c-rule: 42 47 56;
+    --c-accent: 124 156 255;
+    --c-accent-ink: 12 18 38;
+    --c-accent-soft: 31 41 68;
+    --c-note: 232 180 84;
+    --c-note-soft: 50 41 22;
+    --c-danger: 239 112 112;
+    --c-ok: 96 200 145;
+
+    color-scheme: dark;
+  }
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-paper font-sans text-base text-ink antialiased;
+    overflow: hidden;
+  }
+
+  :focus-visible {
+    outline: 2px solid rgb(var(--c-accent));
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  .monaco-editor :focus-visible,
+  .monaco-diff-editor :focus-visible {
+    outline: none;
+  }
+}
+
+@layer components {
+  .app-grid {
+    display: grid;
+    grid-template-columns: clamp(220px, 18vw, 290px) clamp(270px, 22vw, 360px) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .btn {
+    @apply inline-flex h-7 items-center gap-2 whitespace-nowrap rounded-md px-2.5 text-sm transition-colors duration-100 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none;
+  }
+
+  .btn-primary {
+    @apply bg-accent font-semibold text-accent-ink hover:bg-accent/90;
+  }
+
+  .btn-secondary {
+    @apply bg-panel text-ink ring-1 ring-inset ring-rule hover:bg-sunken;
+  }
+
+  .btn-danger {
+    @apply bg-panel text-danger ring-1 ring-inset ring-danger/40 hover:bg-danger/10;
+  }
+
+  .btn-quiet {
+    @apply px-1.5 text-ink-2 hover:bg-sunken hover:text-ink;
+  }
+
+  .btn-link {
+    @apply rounded px-1 text-xs text-ink-2 hover:text-ink hover:underline;
+  }
+
+  .link {
+    @apply text-accent underline-offset-2 hover:underline;
+  }
+
+  .chip {
+    @apply inline-flex items-center rounded px-1.5 py-px font-mono text-2xs text-ink-3 ring-1 ring-inset ring-rule;
+  }
+
+  .chip-live {
+    @apply text-accent ring-accent/40;
+    animation: revisar-pulse 1.6s ease-in-out infinite;
+  }
+
+  .chip-ok {
+    @apply text-ok ring-ok/40;
+  }
+
+  .check {
+    @apply h-3.5 w-3.5 shrink-0 cursor-pointer rounded-[3px] disabled:cursor-not-allowed disabled:opacity-40;
+    accent-color: rgb(var(--c-accent));
+  }
+}
+
+@keyframes revisar-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chip-live {
+    animation: none;
+  }
+}
+
+.monaco-editor .revisar-glyph-add {
+  cursor: pointer;
+}
+
+.monaco-editor .revisar-glyph-add::before {
+  content: '+';
+  display: grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  margin: 2px 0 0 2px;
+  border-radius: 4px;
+  background: rgb(var(--c-accent));
+  color: rgb(var(--c-accent-ink));
+  font: 700 12px/1 var(--font-mono);
+}
+
+.monaco-editor .revisar-glyph-comment::before {
+  content: '';
+  display: block;
+  width: 8px;
+  height: 8px;
+  margin: 6px 0 0 5px;
+  border-radius: 2px;
+  background: rgb(var(--c-note));
+}
+
+.revisar-zone {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 16px 6px 6px;
+  font-family: var(--font-sans);
+}
+
+.revisar-zone-card {
+  box-sizing: border-box;
+  padding: 4px 10px 5px;
+  border-left: 2px solid rgb(var(--c-note));
+  border-radius: 0 6px 6px 0;
+  background: rgb(var(--c-note-soft));
+  color: rgb(var(--c-ink));
+}
+
+.revisar-zone-label {
+  font: 11px/16px var(--font-mono);
+  color: rgb(var(--c-note));
+}
+
+.revisar-zone-text {
+  font-size: 12.5px;
+  line-height: 18px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

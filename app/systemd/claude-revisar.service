@@ -1,0 +1,28 @@
+# Servidor local do app de revisão (claude-revisar).
+#
+# Unit de usuário: copie para ~/.config/systemd/user/ e rode
+#   systemctl --user daemon-reload
+# O mod do Claude Code e o CLI (app/bin/revisar start) sobem o servidor sob demanda com
+#   systemctl --user start claude-revisar
+# O systemd garante uma instância só e reinicia o processo se ele cair.
+# Logs: journalctl --user -u claude-revisar
+
+[Unit]
+Description=claude-revisar: servidor local do app de revisão
+# notify-send e a janela do Hyprland precisam da sessão gráfica (WAYLAND_DISPLAY, HYPRLAND_INSTANCE_SIGNATURE),
+# que o uwsm exporta para o ambiente do systemd de usuário.
+After=graphical-session.target
+
+[Service]
+Type=simple
+# Node do sistema (v26) roda o TypeScript direto, por type stripping; o Node do nvm pode ser outro.
+ExecStart=/usr/bin/node %h/projects/claude-revisar/app/server/index.ts
+# Porta e pasta de dados podem ser trocadas aqui (padrão: 47321 e ~/.cache/claude-revisar).
+#Environment=REVISAR_PORT=47321
+#Environment=REVISAR_HOME=%h/.cache/claude-revisar
+Restart=on-failure
+RestartSec=2
+
+[Install]
+# Opcional: "systemctl --user enable claude-revisar" sobe o servidor junto com a sessão gráfica.
+WantedBy=graphical-session.target

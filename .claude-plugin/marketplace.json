@@ -1,0 +1,6 @@
+{
+  "name": "claude-revisar",
+  "owner": { "name": "Michael-Andryeer" },
+  "description": "Revisão das tarefas do Claude Code num app local: diff lado a lado, comentário por linha e envio de volta para a sessão",
+  "plugins": [{ "name": "revisar", "source": "./mod" }]
+}

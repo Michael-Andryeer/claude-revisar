@@ -1,0 +1,2 @@
+#!/bin/sh
+exec /usr/bin/node "$(dirname "$(readlink -f "$0")")/revisar.ts" "$@"

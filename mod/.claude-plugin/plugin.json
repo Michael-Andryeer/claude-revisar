@@ -1,0 +1,7 @@
+{
+  "name": "revisar",
+  "version": "0.1.0",
+  "description": "Revisão das tarefas do Claude Code num app local: guarda os originais, fecha a tarefa no Artifact de resumo e entrega os comentários do app à sessão",
+  "author": { "name": "michael" },
+  "types": "./types/index.d.ts"
+}
