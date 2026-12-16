@@ -1,14 +1,15 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, On } from 'claude-code'
 
-import type { BaselineOrigin, FileEntry, ReviewFile, ReviewFileEntry, Round } from '../types'
+import type { BaselineOrigin, FileEntry, ReviewFile, ReviewFileEntry, ReviewGroup, Round, TaskName } from '../types'
 import { reverseApply } from './patch'
-import { baseName, displayPath, isExcluded, normalizePath, snapshotName } from './paths'
+import { baseName, dirName, displayPath, isExcluded, isWithin, normalizePath, snapshotName } from './paths'
 
 export const EMPTY_ROUND: Round = { id: 1, files: {} }
 
 export const openRound = atom({ plugin: 'revisar', key: 'open' } as const, EMPTY_ROUND)
 export const closedTasks = atom({ plugin: 'revisar', key: 'closed' } as const, [] as number[])
+export const lastClosed = atom({ plugin: 'revisar', key: 'last' } as const, [] as number[])
 
 export type Place = { cwd: string; home: string; dataDir: string; sessionId: string; sessionDir: string }
 
@@ -20,7 +21,9 @@ type Observed = {
   key: string
 }
 
-type GitInfo = { toplevel: string; commonDir: string }
+export type GitInfo = { toplevel: string; commonDir: string }
+
+const REVIEW_NAME_RE = /^([1-9]\d{0,9})\.json$/
 
 export async function placeOf($: EngineInterface): Promise<Place> {
   const [cwd, home, custom, sessionId] = await Promise.all([
@@ -56,7 +59,7 @@ export async function readText($: EngineInterface, path: string): Promise<string
 }
 
 async function fromGitHead($: EngineInterface, path: string): Promise<string | null> {
-  const dir = path.slice(0, path.lastIndexOf('/')) || '/'
+  const dir = dirName(path)
   try {
     const shown = await $.process.run(['git', '-C', dir, 'show', `HEAD:./${baseName(path)}`])
 
@@ -83,6 +86,48 @@ export async function gitInfo($: EngineInterface, dir: string): Promise<GitInfo 
   } catch {
     return null
   }
+}
+
+export const mainRootOf = (git: GitInfo) => git.commonDir.replace(/\/\.git$/, '')
+
+export async function branchOf($: EngineInterface, dir: string): Promise<string | null> {
+  try {
+    const ran = await $.process.run(['git', '-C', dir, 'rev-parse', '--abbrev-ref', 'HEAD'])
+    const branch = ran.stdout.trim()
+
+    return ran.exitCode === 0 && branch !== '' && branch !== 'HEAD' ? branch : null
+  } catch {
+    return null
+  }
+}
+
+export async function locateFiles($: EngineInterface, files: readonly FileEntry[]): Promise<Map<string, GitInfo | null>> {
+  const byDir = new Map<string, GitInfo | null>()
+  const infoOf = async (dir: string) => {
+    if (!byDir.has(dir)) {
+      byDir.set(dir, await gitInfo($, dir))
+    }
+
+    return byDir.get(dir) ?? null
+  }
+  const located = new Map<string, GitInfo | null>()
+  for (const entry of files) {
+    let dir = dirName(entry.path)
+    let git = await infoOf(dir)
+    while (git === null && entry.isDeleted === true && dir !== '/') {
+      dir = dirName(dir)
+      git = await infoOf(dir)
+    }
+    located.set(entry.path, git)
+  }
+
+  return located
+}
+
+export async function rootOf($: EngineInterface, path: string): Promise<string | null> {
+  const git = (await gitInfo($, path)) ?? (await gitInfo($, dirName(path)))
+
+  return git?.toplevel ?? null
 }
 
 export async function recordEdit($: EngineInterface, place: Place, seen: Observed) {
@@ -138,28 +183,47 @@ export async function recordEdit($: EngineInterface, place: Place, seen: Observe
   })
 }
 
-async function toReviewEntries($: EngineInterface, place: Place, round: Round): Promise<ReviewFileEntry[]> {
-  const byDir = new Map<string, GitInfo | null>()
-  const entries: ReviewFileEntry[] = []
-  for (const entry of Object.values(round.files)) {
-    const dir = entry.path.slice(0, entry.path.lastIndexOf('/')) || '/'
-    if (!byDir.has(dir)) {
-      byDir.set(dir, entry.isDeleted === true ? null : await gitInfo($, dir))
-    }
-    const git = byDir.get(dir) ?? null
-    const isInside = git !== null && entry.path.startsWith(`${git.toplevel}/`)
-    entries.push({
-      ...entry,
-      displayPath: displayPath(entry.path, place.cwd, place.home),
-      repoKey: isInside ? git.commonDir : null,
-      repoPath: isInside ? entry.path.slice(git.toplevel.length + 1) : null,
-    })
-  }
+const toReviewEntry = (entry: FileEntry, git: GitInfo | null, group: ReviewGroup, place: Place): ReviewFileEntry => {
+  const isInside = entry.isDeleted !== true && git !== null && entry.path.startsWith(`${git.toplevel}/`)
+  const worktree = group.worktree
+  const isOwnWorktree = worktree !== null && entry.path.startsWith(`${worktree}/`) && !isWithin(place.cwd, worktree)
 
-  return entries
+  return {
+    ...entry,
+    displayPath: isOwnWorktree ? entry.path.slice(worktree.length + 1) : displayPath(entry.path, place.cwd, place.home),
+    repoKey: isInside ? git.commonDir : null,
+    repoPath: isInside ? entry.path.slice(git.toplevel.length + 1) : null,
+  }
 }
 
-export async function closeRound($: EngineInterface, artifactUrl: string, now: number): Promise<ReviewFile | null> {
+async function describeGroup($: EngineInterface, git: GitInfo | null, names: Round['names']): Promise<ReviewGroup> {
+  if (git === null) {
+    return { root: null, project: null, branch: null, worktree: null }
+  }
+  const mainRoot = mainRootOf(git)
+  const name: TaskName | undefined = names?.[git.toplevel]
+
+  return {
+    root: git.toplevel,
+    project: baseName(mainRoot),
+    branch: await branchOf($, git.toplevel),
+    worktree: mainRoot === git.toplevel ? null : git.toplevel,
+    ...(name === undefined ? {} : { title: name.title, ...(name.link === undefined ? {} : { link: name.link }) }),
+  }
+}
+
+async function highestReviewId($: EngineInterface, place: Place): Promise<number> {
+  const entries = await $.fs.list(`${place.sessionDir}/reviews`).catch(() => [])
+  const ids = entries.flatMap(entry => {
+    const id = REVIEW_NAME_RE.exec(entry.name)?.[1]
+
+    return id === undefined ? [] : [Number(id)]
+  })
+
+  return Math.max(0, ...ids)
+}
+
+async function closeNow($: EngineInterface, artifactUrl: string, now: number): Promise<ReviewFile[]> {
   const closed: { round: Round | null } = { round: null }
   await update($, openRound, round => {
     if (Object.keys(round.files).length === 0) {
@@ -173,21 +237,78 @@ export async function closeRound($: EngineInterface, artifactUrl: string, now: n
   })
   const round = closed.round
   if (round === null) {
-    return null
+    return []
   }
 
   const place = await placeOf($)
-  const review: ReviewFile = {
-    taskId: round.id,
-    sessionId: place.sessionId,
-    closedAt: now,
-    artifactUrl,
-    files: await toReviewEntries($, place, round),
+  const files = Object.values(round.files)
+  const located = await locateFiles($, files)
+  const groups = new Map<string | null, { git: GitInfo | null; files: FileEntry[] }>()
+  for (const entry of files) {
+    const git = located.get(entry.path) ?? null
+    const key = git?.toplevel ?? null
+    const group = groups.get(key) ?? { git, files: [] }
+    group.files.push(entry)
+    groups.set(key, group)
   }
-  await $.fs.write(reviewPath(place, round.id), JSON.stringify(review, null, 2))
-  await update($, closedTasks, list => [...list.filter(id => id !== round.id), round.id])
 
-  return review
+  const reviews: ReviewFile[] = []
+  let taskId = Math.max(round.id, (await highestReviewId($, place)) + 1)
+  for (const { git, files: grouped } of groups.values()) {
+    const group = await describeGroup($, git, round.names)
+    const review: ReviewFile = {
+      taskId,
+      sessionId: place.sessionId,
+      closedAt: now,
+      artifactUrl,
+      group,
+      files: grouped.map(entry => toReviewEntry(entry, git, group, place)),
+    }
+    await $.fs.write(reviewPath(place, taskId), JSON.stringify(review, null, 2))
+    reviews.push(review)
+    taskId++
+  }
+  const ids = reviews.map(review => review.taskId)
+  const nextId = taskId
+  await update($, openRound, open => (open.id < nextId ? { ...open, id: nextId } : open))
+  await update($, closedTasks, list => [...list.filter(id => !ids.includes(id)), ...ids])
+  await update($, lastClosed, () => ids)
+
+  return reviews
+}
+
+const closing: { queue: Promise<unknown> } = { queue: Promise.resolve() }
+
+// Duas publicações em paralelo leriam o mesmo maior id em disco e gravariam por cima uma da outra.
+export function closeRound($: EngineInterface, artifactUrl: string, now: number): Promise<ReviewFile[]> {
+  const run = closing.queue.then(() => closeNow($, artifactUrl, now))
+  closing.queue = run.catch(() => undefined)
+
+  return run
+}
+
+export async function readReview($: EngineInterface, place: Place, taskId: number): Promise<ReviewFile | null> {
+  const text = await readText($, reviewPath(place, taskId))
+  if (text === null) {
+    return null
+  }
+  try {
+    const review = JSON.parse(text) as ReviewFile
+
+    return Array.isArray(review.files) ? review : null
+  } catch {
+    return null
+  }
+}
+
+export async function lastClosedTaskIds($: EngineInterface): Promise<number[]> {
+  const last = await read($, lastClosed)
+  if (last.length > 0) {
+    return last
+  }
+  const previous = (await read($, closedTasks)).at(-1)
+
+  return previous === undefined ? [] : [previous]
 }
 
 export async function resetOpenRound($: EngineInterface) {

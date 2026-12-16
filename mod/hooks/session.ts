@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import type { SessionInfo } from '../types'
 import { deliverOutbox, parseJson, refreshStatus } from './app'
 import { baseName } from './paths'
-import { errorText, gitInfo, placeOf, readText, resetOpenRound } from './round'
+import { branchOf, errorText, gitInfo, mainRootOf, placeOf, readText, resetOpenRound } from './round'
 import type { Place } from './round'
 
 const HEARTBEAT_MS = 30_000
@@ -12,20 +12,9 @@ const STATUS_MS = 5_000
 
 const current: { place: Place | null; info: SessionInfo | null } = { place: null, info: null }
 
-async function branchOf($: EngineInterface, dir: string): Promise<string | null> {
-  try {
-    const ran = await $.process.run(['git', '-C', dir, 'rev-parse', '--abbrev-ref', 'HEAD'])
-    const branch = ran.stdout.trim()
-
-    return ran.exitCode === 0 && branch !== '' && branch !== 'HEAD' ? branch : null
-  } catch {
-    return null
-  }
-}
-
 async function describe($: EngineInterface, place: Place, now: number): Promise<SessionInfo> {
   const git = await gitInfo($, place.cwd)
-  const mainRoot = git === null ? null : git.commonDir.replace(/\/\.git$/, '')
+  const mainRoot = git === null ? null : mainRootOf(git)
   const previous = parseJson<SessionInfo>(await readText($, `${place.sessionDir}/session.json`))
 
   return {
