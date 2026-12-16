@@ -2,14 +2,16 @@ import { randomBytes } from 'node:crypto'
 import { mkdir, readFile, readdir, realpath, rename, rm, stat, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve, sep } from 'node:path'
 
-import { MAX_FILE_BYTES, countReview, isConcluded, isSessionAlive, orderedFiles, overlapKey } from '../shared/contracts.ts'
-import type { BaselineOrigin, CommentSide, FileContents, InboxTask, OutboxMessage, ReviewComment, ReviewFile, ReviewFileEntry, ReviewState, SessionInfo, TaskDetail, TaskFile, TaskStatus } from '../shared/contracts.ts'
+import { MAX_FILE_BYTES, countReview, isConcluded, isSessionAlive, orderedFiles, overlapKey, taskIdentity } from '../shared/contracts.ts'
+import type { BaselineOrigin, CommentSide, FileContents, InboxTask, OutboxMessage, ReviewComment, ReviewFile, ReviewFileEntry, ReviewGroup, ReviewState, SessionInfo, TaskDetail, TaskFile, TaskStatus } from '../shared/contracts.ts'
 
 export const SESSION_ID_RE = /^[A-Za-z0-9_-]{1,128}$/
 export const REVIEW_NAME_RE = /^([1-9]\d{0,9})\.json$/
 export const INBOX_LIMIT = 200
 const UNCHANGED_CACHE_LIMIT = 5000
 const IO_CONCURRENCY = 16
+const MAX_TITLE_CHARS = 200
+const LINK_RE = /^https?:\/\/\S+$/i
 const BINARY_SNIFF_BYTES = 8000
 
 const ORIGINS: readonly BaselineOrigin[] = ['tool', 'bash-hunks', 'git-head', 'missing', 'new']
@@ -92,6 +94,24 @@ const parseEntry = (value: unknown, index: number): ReviewFileEntry | null => {
   }
 }
 
+const parseGroup = (value: unknown): ReviewGroup | undefined => {
+  if (!isRecord(value)) {
+    return undefined
+  }
+  const title = typeof value.title === 'string' ? value.title.trim().slice(0, MAX_TITLE_CHARS) : ''
+  const link = typeof value.link === 'string' && LINK_RE.test(value.link) ? value.link : undefined
+  const project = stringOrNull(value.project)
+
+  return {
+    root: stringOrNull(value.root),
+    project: project === '' ? null : project,
+    branch: stringOrNull(value.branch),
+    worktree: stringOrNull(value.worktree),
+    ...(title === '' ? {} : { title }),
+    ...(link === undefined ? {} : { link }),
+  }
+}
+
 export const parseReview = (value: unknown, sessionId: string, taskId: number): ReviewFile | null => {
   if (!isRecord(value) || typeof value.closedAt !== 'number' || !Array.isArray(value.files)) {
     return null
@@ -106,11 +126,14 @@ export const parseReview = (value: unknown, sessionId: string, taskId: number): 
     }
   })
 
+  const group = parseGroup(value.group)
+
   return {
     taskId,
     sessionId,
     closedAt: value.closedAt,
     artifactUrl: typeof value.artifactUrl === 'string' ? value.artifactUrl : '',
+    ...(group === undefined ? {} : { group }),
     files,
   }
 }
@@ -293,9 +316,7 @@ export const toInboxTask = (record: TaskRecord): InboxTask => {
   return {
     sessionId: record.session.sessionId,
     taskId: record.review.taskId,
-    project: record.session.project,
-    branch: record.session.branch,
-    worktree: record.session.worktree,
+    ...taskIdentity(record.session, record.review.group),
     closedAt: record.review.closedAt,
     artifactUrl: record.review.artifactUrl,
     isAlive: record.isAlive,

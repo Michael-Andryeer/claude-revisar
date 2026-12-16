@@ -61,6 +61,22 @@ describe('leitura tolerante', () => {
     expect(review?.files.map(file => file.path)).toEqual(['/r/a.ts'])
   })
 
+  test('grupo da revisão: lido de forma tolerante, link só http(s)', () => {
+    const files = [entry('/r/a.ts')]
+    expect(parseReview({ closedAt: NOW, files }, 'S', 1)).not.toHaveProperty('group')
+    expect(parseReview({ closedAt: NOW, files, group: 'x' }, 'S', 1)).not.toHaveProperty('group')
+    expect(
+      parseReview(
+        { closedAt: NOW, files, group: { root: '/wt/a', project: 'vyora', branch: 'feat', worktree: '/wt/a', title: '  VYR-82  ', link: 'https://github.com/o/r/pull/58' } },
+        'S',
+        1,
+      )?.group,
+    ).toEqual({ root: '/wt/a', project: 'vyora', branch: 'feat', worktree: '/wt/a', title: 'VYR-82', link: 'https://github.com/o/r/pull/58' })
+    expect(
+      parseReview({ closedAt: NOW, files, group: { root: 1, project: '', title: ' ', link: 'javascript:alert(1)' } }, 'S', 1)?.group,
+    ).toEqual({ root: null, project: null, branch: null, worktree: null })
+  })
+
   test('estado inválido vira estado vazio; só true conta como revisado', () => {
     expect(parseState('lixo')).toEqual({ reviewed: {}, comments: [] })
     expect(parseState({ reviewed: { a: true, b: false }, comments: [{ id: 1 }], discarded: 'sim' })).toEqual({

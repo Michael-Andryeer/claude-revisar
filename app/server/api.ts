@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
-import { TOKEN_HEADER, formatCommentsMessage, isSessionAlive } from '../shared/contracts.ts'
+import { TOKEN_HEADER, formatCommentsMessage, isSessionAlive, taskIdentity } from '../shared/contracts.ts'
 import type { CommentSide, InboxResponse, InboxTask, Navigate, OutboxMessage, ReviewComment, ReviewState } from '../shared/contracts.ts'
 import {
   HttpError,
@@ -210,7 +210,7 @@ export const createApi = (options: ApiOptions) => {
         throw new HttpError(400, 'no-comments')
       }
       const text = formatCommentsMessage(
-        { project: task.session.project, branch: task.session.branch, taskId: ref.taskId, files: task.review.files },
+        { ...taskIdentity(task.session, task.review.group), taskId: ref.taskId, files: task.review.files },
         state.comments,
       )
       const message: OutboxMessage = { id: randomUUID(), taskId: ref.taskId, text, createdAt: store.now() }
