@@ -45,6 +45,23 @@ describe('TaskView', () => {
 
     expect(await screen.findByRole('heading', { name: 'api · main · tarefa 1' })).toBeTruthy()
     expect(screen.getByRole('link', { name: /Abrir resumo/ }).getAttribute('href')).toBe('https://claude.ai/artifact/abc')
+    expect(screen.queryByRole('link', { name: /Abrir PR/ })).toBeNull()
+  })
+
+  it('shows the task title with its label and the link to the PR', async () => {
+    renderTask(
+      taskDetail({
+        project: 'vyora',
+        branch: 'feat/vyr-82-agenda',
+        worktree: '/v/.worktrees/vyr-82',
+        title: 'VYR-82 · Agenda da oferta (PR #58)',
+        link: 'https://github.com/o/r/pull/58',
+      }),
+    )
+
+    expect(await screen.findByRole('heading', { name: 'VYR-82 · Agenda da oferta (PR #58)' })).toBeTruthy()
+    expect(screen.getByText('vyora · feat/vyr-82-agenda · tarefa 1')).toBeTruthy()
+    expect(screen.getByRole('link', { name: /Abrir PR/ }).getAttribute('href')).toBe('https://github.com/o/r/pull/58')
   })
 
   it('marks a file as reviewed through the API', async () => {
