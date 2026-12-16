@@ -66,6 +66,26 @@ describe('notificações', () => {
     expect(spawned[1]?.at(-1)).toBe('api · feat-limite · tarefa 3 (1 arquivo)\nClique para abrir ou use /revisar')
   })
 
+  test('as tarefas de um mesmo fechamento saem numa notificação só, que abre a primeira', async () => {
+    const f = fixtures(state.home)
+    await f.session('S', { project: 'vyora', branch: 'main' })
+    const { notifier, spawned, opened } = setup('default\n')
+    await notifier.start()
+    notifier.stop()
+    const close = { closedAt: NOW, artifactUrl: 'https://claude.ai/artifact/lote' }
+    const group = (branch: string) => ({ root: `/v/${branch}`, project: 'vyora', branch, worktree: `/v/${branch}` })
+    await f.review('S', 8, [entry('/v/b/x.ts')], { ...close, group: group('b') })
+    await f.review('S', 7, [entry('/v/a/x.ts'), entry('/v/a/y.ts')], { ...close, group: group('a') })
+    await f.review('S', 9, [entry('/v/c/x.ts')], { closedAt: NOW, group: { ...group('c'), title: 'VYR-90 · Outra' } })
+    await notifier.scan()
+    await flush()
+    expect(spawned.map(args => args.slice(-2))).toEqual([
+      ['Revisões prontas', 'vyora · 2 tarefas (3 arquivos)\nClique para abrir ou use /revisar'],
+      ['Revisão pronta', 'vyora · VYR-90 · Outra (1 arquivo)\nClique para abrir ou use /revisar'],
+    ])
+    expect(opened).toEqual(['S/7', 'S/9'])
+  })
+
   test('JSON pela metade espera a próxima volta', async () => {
     const f = fixtures(state.home)
     await f.session('S')
