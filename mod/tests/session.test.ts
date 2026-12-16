@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import type { SessionInfo } from '../types'
-import { CWD, SESSION_DIR, endSession, peek, snapshot, startSession, world } from './world'
+import { CWD, DATA, SESSION_DIR, endSession, peek, snapshot, startSession, world } from './world'
 import type { World } from './world'
 
 const withPeek = { plugins: [peek] }
@@ -46,6 +46,20 @@ describe('sessão', () => {
 
     await endSession($)
     expect(sessionOf(w)).toMatchObject({ endedAt: 31_000, startedAt: 1_000 })
+  })
+
+  test('segue o id novo da sessão quando ele muda sem um novo início', withPeek, async ($, on) => {
+    const w = world(on, { files: { [`${DATA}/sessions/nova/outbox/m1.json`]: JSON.stringify({ id: 'm1', taskId: 1, text: 'oi', createdAt: 1 }) } })
+
+    await startSession($)
+    w.sessionId = 'nova'
+    await w.clock.advance(1_000)
+    await w.clock.advance(30_000)
+
+    const nova = JSON.parse(w.disk.get(`${DATA}/sessions/nova/session.json`) ?? 'null') as SessionInfo | null
+    expect(nova).toMatchObject({ sessionId: 'nova', heartbeatAt: 31_000 })
+    expect(sessionOf(w)?.heartbeatAt).toBe(1_000)
+    expect(w.prompts).toEqual([{ text: 'oi', asUser: true }])
   })
 
   test('/clear limpa só a tarefa aberta, sem encerrar a sessão', withPeek, async ($, on) => {

@@ -29,6 +29,7 @@ export type World = {
   status: (string | undefined)[]
   inbox: unknown[]
   clock: MockClock
+  sessionId: string
 }
 
 const dirOf = (path: string) => path.slice(0, path.lastIndexOf('/')) || '/'
@@ -45,6 +46,7 @@ export const world = (on: On, options: Options = {}): World => {
     status: [],
     inbox: options.inbox ?? [],
     clock: mock.clock(on, { now: 1_000 }),
+    sessionId: 'sess',
   }
   if (options.isServerUp !== false) {
     disk.set(`${DATA}/server.json`, JSON.stringify(SERVER))
@@ -53,7 +55,7 @@ export const world = (on: On, options: Options = {}): World => {
 
   mock.env(on, { HOME })
   on('session.cwd', () => ({ value: CWD }))
-  on('session.id', () => ({ value: 'sess' }))
+  on('session.id', () => ({ value: state.sessionId }))
   on('session.start', ($, e) => ({ cwd: e.cwd }))
   on('session.end', ($, e) => ({ sessionId: e.sessionId }))
   on('tool.register', ($, e) => ({ value: { tool: `mcp__revisar__${e.name}` } }))

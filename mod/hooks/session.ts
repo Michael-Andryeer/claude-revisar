@@ -43,9 +43,26 @@ async function writeSession($: EngineInterface, place: Place, info: SessionInfo)
   await $.fs.write(`${place.sessionDir}/session.json`, JSON.stringify(info, null, 2))
 }
 
+// O id da sessão pode mudar sem um novo session.start (resume, processo reiniciado): segue o atual.
+async function sync($: EngineInterface): Promise<Place> {
+  const place = await placeOf($)
+  if (current.place === null || current.info === null || current.place.sessionId !== place.sessionId) {
+    const info = await describe($, place, await $.clock.now())
+    current.place = place
+    current.info = info
+    await writeSession($, place, info)
+  }
+
+  return place
+}
+
 async function beat($: EngineInterface) {
-  const { place, info } = current
-  if (place === null || info === null) {
+  if (current.place === null) {
+    return
+  }
+  const place = await sync($)
+  const info = current.info
+  if (info === null) {
     return
   }
   const next = { ...info, heartbeatAt: await $.clock.now() }
@@ -69,8 +86,8 @@ export async function startSession($: EngineInterface) {
     current.info = info
     await writeSession($, place, info)
     $.clock.every(HEARTBEAT_MS, () => void safely($, () => beat($)))
-    $.clock.every(DELIVERY_MS, () => void safely($, () => (current.place === null ? Promise.resolve() : deliverOutbox($, current.place))))
-    $.clock.every(STATUS_MS, () => void safely($, () => (current.place === null ? Promise.resolve() : refreshStatus($, current.place))))
+    $.clock.every(DELIVERY_MS, () => void safely($, async () => (current.place === null ? undefined : deliverOutbox($, await sync($)))))
+    $.clock.every(STATUS_MS, () => void safely($, async () => (current.place === null ? undefined : refreshStatus($, await sync($)))))
   })
 }
 
