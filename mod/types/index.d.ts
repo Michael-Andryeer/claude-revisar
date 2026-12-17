@@ -11,9 +11,14 @@ export type FileEntry = {
   order: number
 }
 
-export type Round = { id: number; files: Record<string, FileEntry> }
+export type TaskName = { title: string; link?: string }
 
-export type AnotarInput = { files: { path: string; note: string }[] }
+export type Round = { id: number; files: Record<string, FileEntry>; names?: Record<string, TaskName> }
+
+export type AnotarInput = {
+  files?: { path: string; note: string }[]
+  tasks?: { path: string; title: string; link?: string }[]
+}
 
 export type ServerInfo = { port: number; token: string; pid: number; startedAt: number }
 
@@ -42,11 +47,21 @@ export type ReviewFileEntry = {
   order: number
 }
 
+export type ReviewGroup = {
+  root: string | null
+  project: string | null
+  branch: string | null
+  worktree: string | null
+  title?: string
+  link?: string
+}
+
 export type ReviewFile = {
   taskId: number
   sessionId: string
   closedAt: number
   artifactUrl: string
+  group?: ReviewGroup
   files: ReviewFileEntry[]
 }
 
@@ -65,7 +80,7 @@ export type OutboxMessage = { id: string; taskId: number; text: string; createdA
 
 declare module 'claude-code' {
   interface PluginState {
-    revisar: { open: Round; closed: number[]; delivered: string[] }
+    revisar: { open: Round; closed: number[]; last: number[]; delivered: string[] }
   }
 
   interface McpToolInputs {

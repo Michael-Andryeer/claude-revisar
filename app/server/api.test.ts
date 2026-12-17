@@ -258,6 +258,40 @@ describe('caixa de entrada', () => {
     expect(tasks.find(task => task.sessionId === 'C')).toMatchObject({ isAlive: true, worktree: '/wt' })
   })
 
+  test('revisão com grupo usa projeto, branch, worktree, título e link do grupo', async () => {
+    const f = fixtures(state.home)
+    await f.review('A', 3, [entry(paths().c)], {
+      closedAt: NOW - 3_000,
+      group: {
+        root: '/repo/.worktrees/vyr-82',
+        project: 'vyora',
+        branch: 'feat/vyr-82-agenda',
+        worktree: '/repo/.worktrees/vyr-82',
+        title: 'VYR-82 · Agenda da oferta (PR #58)',
+        link: 'https://github.com/o/r/pull/58',
+      },
+    })
+    await f.review('A', 4, [entry(paths().d)], {
+      closedAt: NOW - 3_000,
+      group: { root: null, project: null, branch: null, worktree: null },
+    })
+    const { tasks } = await inbox()
+    expect(tasks.find(task => task.sessionId === 'A' && task.taskId === 3)).toMatchObject({
+      project: 'vyora',
+      branch: 'feat/vyr-82-agenda',
+      worktree: '/repo/.worktrees/vyr-82',
+      title: 'VYR-82 · Agenda da oferta (PR #58)',
+      link: 'https://github.com/o/r/pull/58',
+    })
+    const loose = tasks.find(task => task.sessionId === 'A' && task.taskId === 4)
+    expect(loose).toMatchObject({ project: 'api', branch: null, worktree: null })
+    expect(loose).not.toHaveProperty('title')
+    const old = tasks.find(task => task.sessionId === 'A' && task.taskId === 1)
+    expect(old).toMatchObject({ project: 'api', branch: 'main', worktree: null })
+    expect(old).not.toHaveProperty('link')
+    expect((await call('/api/tasks/A/3')).json).toMatchObject({ branch: 'feat/vyr-82-agenda', title: 'VYR-82 · Agenda da oferta (PR #58)' })
+  })
+
   test('arquivo sem diferença final não conta no total', async () => {
     const { tasks } = await inbox()
     expect(tasks.find(task => task.sessionId === 'A' && task.taskId === 1)).toMatchObject({ reviewed: 0, total: 2 })
@@ -421,6 +455,34 @@ describe('envio', () => {
 
     await writeText(join(outbox, `${sent.json.messageId}.ack`), String(NOW))
     expect((await inbox()).tasks.find(task => task.sessionId === 'A' && task.taskId === 1)?.undelivered).toBe(0)
+  })
+
+  test('a mensagem identifica a tarefa da worktree: branch, título, PR e pasta', async () => {
+    await fixtures(state.home).review('A', 3, [entry(paths().c, { displayPath: 'src/c.ts' })], {
+      group: {
+        root: '/repo/.worktrees/vyr-82',
+        project: 'vyora',
+        branch: 'feat/vyr-82-agenda',
+        worktree: '/repo/.worktrees/vyr-82',
+        title: 'VYR-82 · Agenda da oferta (PR #58)',
+        link: 'https://github.com/o/r/pull/58',
+      },
+    })
+    await call('/api/tasks/A/3/comments', { method: 'POST', body: { path: paths().c, text: 'faltou teste' } })
+
+    const sent = await call('/api/tasks/A/3/send', { method: 'POST' })
+    const outbox = join(fixtures(state.home).sessionDir('A'), 'outbox')
+    const message = JSON.parse(await readFile(join(outbox, `${sent.json.messageId}.json`), 'utf8'))
+    expect(message.taskId).toBe(3)
+    expect(message.text).toBe(
+      [
+        'Comentários da revisão (vyora · feat/vyr-82-agenda · tarefa 3):',
+        'Título: VYR-82 · Agenda da oferta (PR #58)',
+        'PR: https://github.com/o/r/pull/58',
+        'Worktree: /repo/.worktrees/vyr-82',
+        '- `src/c.ts`: faltou teste',
+      ].join('\n'),
+    )
   })
 
   test('409 para sessão encerrada e 400 sem comentários', async () => {

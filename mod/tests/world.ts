@@ -51,7 +51,10 @@ export const world = (on: On, options: Options = {}): World => {
   if (options.isServerUp !== false) {
     disk.set(`${DATA}/server.json`, JSON.stringify(SERVER))
   }
-  const repoFor = (dir: string) => repos.find(repo => dir === repo.toplevel || dir.startsWith(`${repo.toplevel}/`))
+  const repoFor = (dir: string) =>
+    repos
+      .filter(repo => dir === repo.toplevel || dir.startsWith(`${repo.toplevel}/`))
+      .sort((a, b) => b.toplevel.length - a.toplevel.length)[0]
 
   mock.env(on, { HOME })
   on('session.cwd', () => ({ value: CWD }))
@@ -179,19 +182,25 @@ export const startSession = ($: Engine) => $.session.start({ cwd: CWD, surface: 
 
 export const endSession = ($: Engine, reason = 'logout') => $.session.end({ reason, sessionId: 'sess', resume: {} } as never)
 
-export type Snapshot = { open: Round | undefined; closed: number[] | undefined; delivered: string[] | undefined }
+export type Snapshot = {
+  open: Round | undefined
+  closed: number[] | undefined
+  last: number[] | undefined
+  delivered: string[] | undefined
+}
 
 export const peek: Plugin = {
   name: 'peek',
   register: on => {
     on('tool.call', { tool: 'mcp__peek__state' }, async $ => {
-      const [open, closed, delivered] = await Promise.all([
+      const [open, closed, last, delivered] = await Promise.all([
         $.state.get({ plugin: 'revisar', key: 'open' } as const),
         $.state.get({ plugin: 'revisar', key: 'closed' } as const),
+        $.state.get({ plugin: 'revisar', key: 'last' } as const),
         $.state.get({ plugin: 'revisar', key: 'delivered' } as const),
       ])
 
-      return { result: { open: open.value, closed: closed.value, delivered: delivered.value } }
+      return { result: { open: open.value, closed: closed.value, last: last.value, delivered: delivered.value } }
     })
   },
 }

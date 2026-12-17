@@ -2,7 +2,8 @@ import { execFile } from 'node:child_process'
 import { readFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 
-import { taskLabel } from '../shared/contracts.ts'
+import { taskIdentity, taskLabel } from '../shared/contracts.ts'
+import type { ReviewFile, SessionInfo } from '../shared/contracts.ts'
 import { REVIEW_NAME_RE, SESSION_ID_RE, parseReview, parseSession } from './store.ts'
 
 export type Spawner = (command: string, args: readonly string[]) => Promise<string>
@@ -20,6 +21,8 @@ export const STARTUP_GRACE_MS = 2 * 60 * 1000
 const NOTIFY_TIMEOUT_MS = 2 * 60 * 1000
 
 type Found = { key: string; sessionId: string; taskId: number }
+
+type Ready = { found: Found; review: ReviewFile; session: SessionInfo }
 
 export const systemSpawner: Spawner = (command, args) =>
   new Promise(done => {
@@ -39,14 +42,40 @@ const readJson = async (file: string): Promise<unknown> => {
   }
 }
 
-export const notificationArgs = (label: string, count: number) => [
+export const notificationArgs = (label: string, count: number, tasks = 1) => [
   '--app-name=Revisar',
   '--action=default=Abrir',
   '--wait',
   '--expire-time=15000',
-  'Revisão pronta',
+  tasks === 1 ? 'Revisão pronta' : 'Revisões prontas',
   `${label} (${count} ${count === 1 ? 'arquivo' : 'arquivos'})\nClique para abrir ou use /revisar`,
 ]
+
+const taskText = ({ found, review, session }: Ready) => {
+  const identity = taskIdentity(session, review.group)
+
+  return identity.title === undefined ? taskLabel({ ...identity, taskId: found.taskId }) : `${identity.project} · ${identity.title}`
+}
+
+const batchLabel = (batch: readonly Ready[]) => {
+  const [only] = batch
+  if (batch.length === 1 && only !== undefined) {
+    return taskText(only)
+  }
+  const projects = new Set(batch.map(item => taskIdentity(item.session, item.review.group).project))
+
+  return `${[...projects].join(', ')} · ${batch.length} tarefas`
+}
+
+const byClose = (ready: readonly Ready[]) => {
+  const batches = new Map<string, Ready[]>()
+  for (const item of ready) {
+    const key = [item.found.sessionId, item.review.closedAt, item.review.artifactUrl].join('\0')
+    batches.set(key, [...(batches.get(key) ?? []), item])
+  }
+
+  return [...batches.values()]
+}
 
 export const createNotifier = ({
   home,
@@ -81,7 +110,7 @@ export const createNotifier = ({
       }),
     )
 
-    return perSession.flat()
+    return perSession.flat().sort((a, b) => a.sessionId.localeCompare(b.sessionId) || a.taskId - b.taskId)
   }
 
   const readFound = async (found: Found) => {
@@ -96,9 +125,14 @@ export const createNotifier = ({
     }
   }
 
-  const notify = (found: Found, label: string, count: number) => {
-    void spawner('notify-send', notificationArgs(label, count))
-      .then(stdout => (stdout.trim() === 'default' ? open(found.sessionId, found.taskId) : undefined))
+  const notify = (batch: readonly Ready[]) => {
+    const [first] = batch
+    if (first === undefined) {
+      return
+    }
+    const files = batch.reduce((sum, item) => sum + item.review.files.length, 0)
+    void spawner('notify-send', notificationArgs(batchLabel(batch), files, batch.length))
+      .then(stdout => (stdout.trim() === 'default' ? open(first.found.sessionId, first.found.taskId) : undefined))
       .catch(error => console.error(`revisar: notificação falhou: ${String(error)}`))
   }
 
@@ -129,6 +163,7 @@ export const createNotifier = ({
           seen.delete(key)
         }
       }
+      const ready: Ready[] = []
       for (const found of await listFound(sessionIds)) {
         if (seen.has(found.key)) {
           continue
@@ -138,8 +173,9 @@ export const createNotifier = ({
           continue
         }
         seen.add(found.key)
-        notify(found, taskLabel({ project: session.project, branch: session.branch, taskId: found.taskId }), review.files.length)
+        ready.push({ found, review, session })
       }
+      byClose(ready).forEach(notify)
     } finally {
       control.isScanning = false
     }

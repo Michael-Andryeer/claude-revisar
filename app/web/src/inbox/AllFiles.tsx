@@ -1,6 +1,6 @@
 import { useQueries } from '@tanstack/react-query'
 
-import { orderedFiles, taskLabel } from '../../../shared/contracts.ts'
+import { orderedFiles, taskLabel, taskName } from '../../../shared/contracts.ts'
 import type { InboxTask, TaskDetail } from '../../../shared/contracts.ts'
 import { api } from '../api.ts'
 import type { TaskRef } from '../api.ts'
@@ -52,14 +52,14 @@ export const AllFiles = ({ tasks, selected, selectedPath, onSelectTask, onSelect
         const isCurrentTask = isSameTask(task, selected)
 
         return (
-          <section key={`${task.sessionId}/${task.taskId}`} className="mb-3" aria-label={taskLabel(task)}>
+          <section key={`${task.sessionId}/${task.taskId}`} className="mb-3" aria-label={taskName(task)}>
             <button
               type="button"
               onClick={() => onSelectTask(task)}
               className={`flex w-full items-baseline gap-2 rounded-md px-2 py-1 text-left font-mono text-xs ${isCurrentTask ? 'text-ink' : 'text-ink-2 hover:bg-sunken'} ${task.isAlive ? '' : 'opacity-60'}`}
             >
               <span className="min-w-0 truncate" title={taskLabel(task)}>
-                {taskLabel(task)}
+                {taskName(task)}
               </span>
               <span className="ml-auto shrink-0 text-2xs text-ink-3">{formatClock(task.closedAt)}</span>
             </button>

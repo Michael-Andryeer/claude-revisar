@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-import { formatCommentsMessage, orderedFiles, taskLabel } from '../../../shared/contracts.ts'
+import { formatCommentsMessage, orderedFiles, taskLabel, taskName } from '../../../shared/contracts.ts'
 import type { CommentSide, InboxTask, ReviewComment, TaskFile } from '../../../shared/contracts.ts'
 import { ApiError, errorMessage } from '../api.ts'
 import type { TaskRef } from '../api.ts'
@@ -289,12 +289,18 @@ export const TaskView = ({ taskRef, path, inboxTasks, onSelectPath, onDiscarded 
       <section aria-label="Tarefa" className="flex min-h-0 min-w-0 flex-col border-r border-rule bg-paper">
         <header className="flex flex-col gap-3 border-b border-rule px-4 pb-3 pt-4">
           <div>
-            <h2 className="font-display text-lg text-ink">{taskLabel(detail)}</h2>
+            <h2 className="font-display text-lg text-ink">{taskName(detail)}</h2>
+            {detail.title !== undefined && <p className="mt-0.5 font-mono text-xs text-ink-2">{taskLabel(detail)}</p>}
             <p className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-ink-2">
               <span>fechada {formatWhen(detail.closedAt)}</span>
               {detail.artifactUrl !== '' && (
                 <a href={detail.artifactUrl} target="_blank" rel="noreferrer" className="link">
                   Abrir resumo ↗
+                </a>
+              )}
+              {detail.link !== undefined && (
+                <a href={detail.link} target="_blank" rel="noreferrer" className="link">
+                  Abrir PR ↗
                 </a>
               )}
               {!isAlive && <span className="chip">sessão encerrada</span>}

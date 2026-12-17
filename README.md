@@ -60,8 +60,14 @@ Numa sessão nova, `/revisar` abre o app.
 
 - No fim da tarefa, o Claude chama a ferramenta `anotar` (arquivos importantes e o porquê) e
   publica o Artifact. A notificação "Revisão pronta" aparece; clique para abrir.
-- `/revisar` no Claude Code abre o app na última tarefa da sessão.
-- A status line mostra `Revisão 1/3 · /revisar` enquanto houver tarefa pendente da sessão.
+- Quando o trabalho passou por várias worktrees (ou checkouts git), a publicação grava uma
+  tarefa por worktree, cada uma com a sua branch; arquivos fora de git ficam numa tarefa própria
+  e as tarefas do mesmo fechamento chegam numa notificação só. No `anotar`,
+  `tasks: [{ path, title, link }]` dá a cada tarefa um título e o link do PR, que aparecem na
+  caixa de entrada, na tarefa e na mensagem dos comentários enviada à sessão.
+- `/revisar` no Claude Code abre o app na primeira tarefa do último fechamento da sessão.
+- A status line mostra `Revisão 1/3 · /revisar` enquanto houver tarefa pendente da sessão, ou
+  `N revisões pendentes · /revisar` quando houver mais de uma.
 
 ### Atalhos
 

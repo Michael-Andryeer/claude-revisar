@@ -33,6 +33,10 @@ export const normalizePath = (path: string, cwd: string): string => {
 
 export const baseName = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
 
+export const dirName = (path: string): string => path.slice(0, path.lastIndexOf('/')) || '/'
+
+export const isWithin = (path: string, root: string): boolean => path === root || path.startsWith(`${root}/`)
+
 export const isExcluded = (path: string, home: string): boolean => {
   if (path.startsWith('/tmp/') || path.startsWith('/var/tmp/')) {
     return true

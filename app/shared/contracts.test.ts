@@ -8,7 +8,9 @@ import {
   isSessionAlive,
   orderedFiles,
   overlapKey,
+  taskIdentity,
   taskLabel,
+  taskName,
 } from './contracts.ts'
 import type { ReviewComment, ReviewFileEntry } from './contracts.ts'
 
@@ -117,5 +119,56 @@ describe('formatCommentsMessage', () => {
 
   test('rótulo sem branch', () => {
     expect(taskLabel({ project: 'projects', branch: null, taskId: 1 })).toBe('projects · tarefa 1')
+  })
+
+  test('identifica a tarefa com título, link do PR e worktree', () => {
+    const text = formatCommentsMessage(
+      {
+        ...task,
+        branch: 'feat/vyr-82-agenda',
+        worktree: '/r/.worktrees/vyr-82',
+        title: 'VYR-82 · Agenda da oferta (PR #58)',
+        link: 'https://github.com/o/r/pull/58',
+      },
+      [comment('src/limite.ts', 'faltou teste')],
+    )
+    expect(text).toBe(
+      [
+        'Comentários da revisão (api · feat/vyr-82-agenda · tarefa 3):',
+        'Título: VYR-82 · Agenda da oferta (PR #58)',
+        'PR: https://github.com/o/r/pull/58',
+        'Worktree: /r/.worktrees/vyr-82',
+        '- `src/limite.ts`: faltou teste',
+      ].join('\n'),
+    )
+  })
+})
+
+describe('taskIdentity e taskName', () => {
+  const session = { project: 'vyora', branch: 'main', worktree: null }
+
+  test('sem grupo, usa projeto, branch e worktree da sessão', () => {
+    expect(taskIdentity(session, undefined)).toEqual({ project: 'vyora', branch: 'main', worktree: null })
+  })
+
+  test('com grupo, branch e worktree vêm do grupo, e o projeto só quando ele tem um', () => {
+    const group = { root: '/v/.worktrees/a', project: 'vyora', branch: null, worktree: '/v/.worktrees/a', title: 'VYR-82', link: 'https://x/pull/1' }
+    expect(taskIdentity(session, group)).toEqual({
+      project: 'vyora',
+      branch: null,
+      worktree: '/v/.worktrees/a',
+      title: 'VYR-82',
+      link: 'https://x/pull/1',
+    })
+    expect(taskIdentity(session, { root: null, project: null, branch: null, worktree: null })).toEqual({
+      project: 'vyora',
+      branch: null,
+      worktree: null,
+    })
+  })
+
+  test('nome da tarefa é o título, senão o rótulo', () => {
+    expect(taskName({ project: 'vyora', branch: 'feat', taskId: 2, title: 'VYR-82' })).toBe('VYR-82')
+    expect(taskName({ project: 'vyora', branch: 'feat', taskId: 2 })).toBe('vyora · feat · tarefa 2')
   })
 })

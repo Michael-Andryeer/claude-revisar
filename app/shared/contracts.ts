@@ -27,11 +27,21 @@ export type ReviewFileEntry = {
   order: number
 }
 
+export type ReviewGroup = {
+  root: string | null
+  project: string | null
+  branch: string | null
+  worktree: string | null
+  title?: string
+  link?: string
+}
+
 export type ReviewFile = {
   taskId: number
   sessionId: string
   closedAt: number
   artifactUrl: string
+  group?: ReviewGroup
   files: ReviewFileEntry[]
 }
 
@@ -58,6 +68,8 @@ export type InboxTask = {
   project: string
   branch: string | null
   worktree: string | null
+  title?: string
+  link?: string
   closedAt: number
   artifactUrl: string
   isAlive: boolean
@@ -116,13 +128,37 @@ export const overlapKey = (file: Pick<ReviewFileEntry, 'path' | 'repoKey' | 'rep
 export const isSessionAlive = (session: Pick<SessionInfo, 'heartbeatAt' | 'endedAt'>, now: number) =>
   session.endedAt === undefined && now - session.heartbeatAt <= ALIVE_WINDOW_MS
 
+export type TaskIdentity = Pick<InboxTask, 'project' | 'branch' | 'worktree' | 'title' | 'link'>
+
+export const taskIdentity = (
+  session: Pick<SessionInfo, 'project' | 'branch' | 'worktree'>,
+  group: ReviewGroup | undefined,
+): TaskIdentity => ({
+  project: group?.project ?? session.project,
+  branch: group === undefined ? session.branch : group.branch,
+  worktree: group === undefined ? session.worktree : group.worktree,
+  ...(group?.title === undefined ? {} : { title: group.title }),
+  ...(group?.link === undefined ? {} : { link: group.link }),
+})
+
 export const taskLabel = (task: { project: string; branch: string | null; taskId: number }) =>
   [task.project, task.branch, `tarefa ${task.taskId}`].filter(Boolean).join(' · ')
+
+export const taskName = (task: { project: string; branch: string | null; taskId: number; title?: string }) =>
+  task.title ?? taskLabel(task)
 
 const indent = (text: string) => text.trim().replace(/\n/g, '\n  ')
 
 export const formatCommentsMessage = (
-  task: { project: string; branch: string | null; taskId: number; files: readonly ReviewFileEntry[] },
+  task: {
+    project: string
+    branch: string | null
+    worktree?: string | null
+    title?: string
+    link?: string
+    taskId: number
+    files: readonly ReviewFileEntry[]
+  },
   comments: readonly ReviewComment[],
 ): string => {
   const position = new Map(orderedFiles(task.files).map((file, index) => [file.path, index]))
@@ -141,5 +177,12 @@ export const formatCommentsMessage = (
     return `- \`${where}\`${line}: ${indent(comment.text)}`
   })
 
-  return [`Comentários da revisão (${taskLabel(task)}):`, ...lines].join('\n')
+  const header = [
+    `Comentários da revisão (${taskLabel(task)}):`,
+    ...(task.title === undefined ? [] : [`Título: ${task.title}`]),
+    ...(task.link === undefined ? [] : [`PR: ${task.link}`]),
+    ...(task.worktree === undefined || task.worktree === null ? [] : [`Worktree: ${task.worktree}`]),
+  ]
+
+  return [...header, ...lines].join('\n')
 }

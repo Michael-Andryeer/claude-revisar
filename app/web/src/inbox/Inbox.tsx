@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 
+import { taskLabel } from '../../../shared/contracts.ts'
 import type { InboxTask } from '../../../shared/contracts.ts'
 import type { TaskRef } from '../api.ts'
 import { formatClock, plural } from '../format.ts'
@@ -48,8 +49,13 @@ const TaskRowButton = ({ row, isSelected, onSelect }: { row: TaskRow; isSelected
       >
         {isSelected && <span aria-hidden="true" className="absolute inset-y-1 left-0 w-[3px] rounded-full bg-accent" />}
         <span className="flex w-full items-baseline gap-2">
-          <span className={`text-base ${isSelected ? 'font-semibold' : ''}`}>tarefa {task.taskId}</span>
-          <span className="ml-auto font-mono text-2xs text-ink-3">{formatClock(task.closedAt)}</span>
+          <span
+            className={`min-w-0 truncate text-base ${isSelected ? 'font-semibold' : ''}`}
+            title={task.title === undefined ? undefined : `${task.title}\n${taskLabel(task)}`}
+          >
+            {task.title ?? `tarefa ${task.taskId}`}
+          </span>
+          <span className="ml-auto shrink-0 font-mono text-2xs text-ink-3">{formatClock(task.closedAt)}</span>
         </span>
         <span className={`flex w-full items-center gap-2 ${isMuted ? 'opacity-60' : ''}`}>
           <CountStrip reviewed={task.reviewed} total={task.total} />
